@@ -1,0 +1,30 @@
+stages:
+  - deploy
+
+.prepate_context:
+  image: docker
+  variables:
+    CONTEXT_NAME: tmp
+  before_script:
+    - mkdir ~/.ssh && echo ${SSH_PRIVATE_KEY} | base64 -d > ~/.ssh/id_rsa && chmod 600 ~/.ssh/id_rsa
+    - ssh-keyscan -H ${SSH_HOST} >> ~/.ssh/known_hosts
+    - docker context create $CONTEXT_NAME --docker "host=ssh://${SSH_USER}@${SSH_HOST}:${SSH_PORT}"
+    - docker context use $CONTEXT_NAME
+    - unset DOCKER_HOST
+    - apk update && apk add gettext
+
+.prod_env:
+  environment:
+    name: prod
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+deploy_prod:
+  stage: deploy
+  extends:
+    - .prepate_context
+    - .prod_env
+  script:
+    - envsubst < docker-compose.template > docker-compose-prod.yml
+    - docker-compose -f docker-compose-prod.yml down
+    - docker-compose -f docker-compose-prod.yml up -d
